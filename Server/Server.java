@@ -1,91 +1,65 @@
 import java.io.*;
 import java.net.*;
+import java.util.*;
+import java.util.concurrent.*;
 
 public class Server {
+    private int port;
+    private Map<String, ClientHandler> activeUsers = new ConcurrentHashMap<>();
+    private Map<String, Room> rooms = new ConcurrentHashMap<>();
 
-    public static void main(String[] args) {
+    public Server(int port) {
+        this.port = port;
+    }
 
-        int port = 6767;
-
-        try (ServerSocket welcomeSocket = new ServerSocket(port)) {
-
+    public void start() {
+        try (ServerSocket serverSocket = new ServerSocket(port)) {
             System.out.println("Server started on port " + port);
 
             while (true) {
+                Socket clientSocket = serverSocket.accept();
+                System.out.println("New client connected: " + clientSocket.getInetAddress());
 
-                System.out.println("Waiting for client...");
-
-                Socket connectionSocket = welcomeSocket.accept();
-
-                System.out.println("Client connected: "
-                        + connectionSocket.getInetAddress());
-
-                ClientHandler clientThread =
-                        new ClientHandler(connectionSocket);
-
+                ClientHandler clientThread = new ClientHandler(clientSocket, this);
                 clientThread.start();
             }
-
         } catch (IOException e) {
             System.out.println("Server error: " + e.getMessage());
         }
     }
-}
 
-class ClientHandler extends Thread {
-
-    private Socket connectionSocket;
-
-    public ClientHandler(Socket socket) {
-        this.connectionSocket = socket;
+    public synchronized boolean registerUser(String username, ClientHandler handler) {
+        if (activeUsers.containsKey(username)) {
+            return false;
+        }
+        activeUsers.put(username, handler);
+        return true;
     }
 
-    @Override
-    public void run() {
+    public synchronized void unregisterUser(String username) {
+        activeUsers.remove(username);
+    }
 
-        try (
-                BufferedReader inFromClient =
-                        new BufferedReader(
-                                new InputStreamReader(
-                                        connectionSocket.getInputStream()));
-
-                PrintWriter outToClient =
-                        new PrintWriter(
-                                connectionSocket.getOutputStream(),
-                                true);
-        ) {
-
-            outToClient.println("Connected to server!");
-
-            String clientMessage;
-
-            while ((clientMessage = inFromClient.readLine()) != null) {
-
-                System.out.println("Client says: " + clientMessage);
-
-                if (clientMessage.equalsIgnoreCase("exit")) {
-
-                    outToClient.println("Disconnected from server.");
-                    break;
-                }
-
-                // response ke client
-                outToClient.println("Server received: " + clientMessage);
-            }
-
-            System.out.println("Client disconnected.");
-
-        } catch (IOException e) {
-
-            System.out.println("Connection error: " + e.getMessage());
-
-        } finally {
-
-            try {
-                connectionSocket.close();
-            } catch (IOException e) {
-                System.out.println("Could not close socket.");
-            }
+    public synchronized boolean createRoom(String roomName, ClientHandler owner) {
+        if (rooms.containsKey(roomName)) {
+            return false;
         }
+        Room newRoom = new Room(roomName, owner);
+        rooms.put(roomName, newRoom);
+        return true;
+    }
+
+    public synchronized void removeRoom(String roomName) {
+        rooms.remove(roomName);
+    }
+
+    public Map<String, Room> getRooms() {
+        return rooms;
+    }
+
+    public static void main(String[] args) {
+        int port = 6767;
+        Server server = new Server(port);
+        server.start();
     }
 }
