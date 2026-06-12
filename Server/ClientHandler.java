@@ -1,12 +1,15 @@
+package Server;
+
 import java.io.*;
 import java.net.*;
 import java.util.*;
+import App.User;
 
 public class ClientHandler extends Thread {
     private Socket socket;
     private PrintWriter out;
     private BufferedReader in;
-    private String username;
+    private User user;
     private Room currentRoom;
     private Server server;
 
@@ -26,7 +29,7 @@ public class ClientHandler extends Thread {
                 handleCommand(inputLine);
             }
         } catch (IOException e) {
-            System.out.println("Error handling client " + username + ": " + e.getMessage());
+            System.out.println("Error handling client: " + e.getMessage());
         } finally {
             cleanup();
         }
@@ -79,7 +82,7 @@ public class ClientHandler extends Thread {
         }
         String requestedName = tokens[1];
         if (server.registerUser(requestedName, this)) {
-            this.username = requestedName;
+            this.user = new User(requestedName);
             sendMessage("LOGIN_SUCCESS");
         } else {
             sendMessage("ERROR|Username already taken");
@@ -92,11 +95,12 @@ public class ClientHandler extends Thread {
         for (Room room : rooms.values()) {
             sb.append(room.getName()).append(":").append(room.getUserCount()).append(",");
         }
-        if (sb.length() > 10) sb.setLength(sb.length() - 1); // remove last comma
+        if (sb.length() > 10) sb.setLength(sb.length() - 1);
         sendMessage(sb.toString());
     }
 
     private void handleCreateRoom(String[] tokens) {
+        if (user == null) { sendMessage("ERROR|Not logged in"); return; }
         if (tokens.length < 2) {
             sendMessage("ERROR|Room name required");
             return;
@@ -111,6 +115,7 @@ public class ClientHandler extends Thread {
     }
 
     private void handleJoinRoom(String[] tokens) {
+        if (user == null) { sendMessage("ERROR|Not logged in"); return; }
         if (tokens.length < 2) {
             sendMessage("ERROR|Room name required");
             return;
@@ -142,7 +147,7 @@ public class ClientHandler extends Thread {
     private void handleSendMessage(String[] tokens) {
         if (tokens.length < 2) return;
         if (currentRoom != null) {
-            currentRoom.broadcast("MSG|" + username + "|" + tokens[1]);
+            currentRoom.broadcast("MSG|" + user.getUsername() + "|" + tokens[1]);
         } else {
             sendMessage("ERROR|Not in a room");
         }
@@ -177,7 +182,6 @@ public class ClientHandler extends Thread {
         String targetName = tokens[1];
         if (currentRoom.kick(targetName)) {
             sendMessage("KICK_SUCCESS|" + targetName);
-            currentRoom.broadcast("NOTIFY_KICK|" + targetName);
         } else {
             sendMessage("ERROR|User not found / Cannot kick owner");
         }
@@ -193,9 +197,7 @@ public class ClientHandler extends Thread {
             return;
         }
         String roomName = currentRoom.getName();
-        currentRoom.close();
         server.removeRoom(roomName);
-        // Members already handled by currentRoom.close()
     }
 
     public void sendMessage(String message) {
@@ -205,7 +207,7 @@ public class ClientHandler extends Thread {
     }
 
     public String getUsername() {
-        return username;
+        return user != null ? user.getUsername() : null;
     }
 
     public void setCurrentRoom(Room room) {
@@ -213,8 +215,8 @@ public class ClientHandler extends Thread {
     }
 
     private void cleanup() {
-        if (username != null) {
-            server.unregisterUser(username);
+        if (user != null) {
+            server.unregisterUser(user.getUsername());
         }
         if (currentRoom != null) {
             currentRoom.removeMember(this);
@@ -222,7 +224,7 @@ public class ClientHandler extends Thread {
         try {
             socket.close();
         } catch (IOException e) {
-            System.out.println("Error closing socket for " + username);
+            // Ignored
         }
     }
 }
