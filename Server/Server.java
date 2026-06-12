@@ -1,3 +1,5 @@
+package Server;
+
 import java.io.*;
 import java.net.*;
 import java.util.*;
@@ -50,7 +52,10 @@ public class Server {
     }
 
     public synchronized void removeRoom(String roomName) {
-        rooms.remove(roomName);
+        Room room = rooms.remove(roomName);
+        if (room != null) {
+            room.close();
+        }
     }
 
     public Map<String, Room> getRooms() {
@@ -63,3 +68,4 @@ public class Server {
         server.start();
     }
 }
+

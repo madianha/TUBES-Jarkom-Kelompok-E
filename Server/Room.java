@@ -1,3 +1,5 @@
+package Server;
+
 import java.util.ArrayList;
 import java.util.List;
 
@@ -27,8 +29,9 @@ public class Room {
     }
 
     public synchronized void removeMember(ClientHandler client) {
-        members.remove(client);
-        broadcast("NOTIFY_LEAVE|" + client.getUsername());
+        if (members.remove(client)) {
+            broadcast("NOTIFY_LEAVE|" + client.getUsername());
+        }
     }
 
     public synchronized void broadcast(String message) {
@@ -37,20 +40,16 @@ public class Room {
         }
     }
 
-    public synchronized void broadcastExcept(String message, ClientHandler skipClient) {
-        for (ClientHandler member : members) {
-            if (member != skipClient) {
-                member.sendMessage(message);
-            }
+    public List<ClientHandler> getMembers() {
+        synchronized (this) {
+            return new ArrayList<>(members);
         }
     }
 
-    public List<ClientHandler> getMembers() {
-        return new ArrayList<>(members);
-    }
-
     public int getUserCount() {
-        return members.size();
+        synchronized (this) {
+            return members.size();
+        }
     }
 
     public synchronized void close() {
@@ -72,10 +71,12 @@ public class Room {
 
         if (target != null && target != owner) {
             target.sendMessage("KICKED");
-            removeMember(target);
+            members.remove(target);
             target.setCurrentRoom(null);
+            broadcast("NOTIFY_KICK|" + username);
             return true;
         }
         return false;
     }
 }
+
